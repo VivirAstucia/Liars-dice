@@ -1,0 +1,5 @@
+(executable
+ (public_name Liar-Dice)
+ (name main)
+ (libraries Liar_Dice core core_unix.command_unix)
+ (preprocess (pps ppx_jane)))
