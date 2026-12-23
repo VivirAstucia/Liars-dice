@@ -7,6 +7,6 @@ val all_faces : t list
 
 val to_int : t -> int
 
-val from_int : int -> t
+val from_int : int -> t Option.t
 
 val roll : Random.State.t -> t

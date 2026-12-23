@@ -32,9 +32,7 @@ let start_round game =
   in
   set_new_hand active_players;
   Sequence.cycle_list_exn active_players
-
-let get_last_bid bids_seen =
-  List.find_map bids_seen ~f:(fun (_, move) ->
+let get_last_bid bids_seen = List.find_map bids_seen ~f:(fun (_, move) ->
       match move with Move.Bid bid -> Some bid | Move.Call -> None)
 
 let pool game =
@@ -81,6 +79,7 @@ let finalize_round game round_bids =
   let winner_id, loser_id =
     Rules.evaluate_round ~last_bid ~caller_id ~last_bidder_id ~pool:(pool game)
   in
+  printf "winner = %d, loser = %d\n\n" winner_id loser_id;
   Rules.apply_results game.players ~winner_id ~loser_id;
   game
 

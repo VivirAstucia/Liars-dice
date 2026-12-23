@@ -24,6 +24,14 @@ let set_hand player hand = player.hand <- hand
 
 let balance player = Hand.size player.hand
 
+let get_bid () =
+  printf "Enter bid (quantity face_num): %!";
+  let quantity, face_num = Scanf.scanf "%d %d\n" (fun q f -> (q, f)) in
+  let face = Die.from_int face_num in
+  match face with
+  | Some face -> Move.Bid (Bid.create ~quantity ~face)
+  | None -> failwith "Invalid face number"
+
 let get_bid player =
   (* temporary *)
   printf "Asking bid for player: %s\n%!" player.desc;
@@ -33,12 +41,7 @@ let get_bid player =
     Scanf.scanf "%d\n" (fun x -> x)
   in
   match bid_or_call with
-  | 1 ->
-    let quantity, face_num =
-      printf "Enter bid (quantity face_num): %!";
-      Scanf.scanf "%d %d\n" (fun q f -> (q, f))
-    in
-    Move.Bid (Bid.create ~quantity ~face:(Die.from_int face_num))
+  | 1 -> get_bid ()
   | 2 -> Move.Call
   | _ -> failwith "Invalid input"
 
