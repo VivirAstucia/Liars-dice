@@ -32,7 +32,9 @@ let start_round game =
   in
   set_new_hand active_players;
   Sequence.cycle_list_exn active_players
-let get_last_bid bids_seen = List.find_map bids_seen ~f:(fun (_, move) ->
+
+let get_last_bid bids_seen =
+  List.find_map bids_seen ~f:(fun (_, move) ->
       match move with Move.Bid bid -> Some bid | Move.Call -> None)
 
 let pool game =
@@ -90,5 +92,5 @@ let rec run game =
   match check_winner game with
   | Some w -> w
   | None ->
-      let game = (start_round game |> run_round |> finalize_round game) in
+      let game = start_round game |> run_round |> finalize_round game in
       run game

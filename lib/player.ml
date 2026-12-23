@@ -11,17 +11,11 @@ let create ~player_id ~hand ~status ?(desc = "Player") () =
   { player_id; hand; status; desc }
 
 let player_id player = player.player_id
-
 let hand player = player.hand
-
 let status player = player.status
-
 let desc player = player.desc
-
 let set_status player status = player.status <- status
-
 let set_hand player hand = player.hand <- hand
-
 let balance player = Hand.size player.hand
 
 let get_bid () =
