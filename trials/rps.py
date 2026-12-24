@@ -16,6 +16,12 @@ payoff_p1 = lambda p2_move: [x[p2_move] for x in payoff_matrix]
 payoff_p2 = lambda p1_move: [-x for x in payoff_matrix[p1_move]]
 get_payoff = lambda p1_move, p2_move: payoff_matrix[p1_move][p2_move]
 
+def nash_conv(strategy1, strategy2):
+    v1 = [sum(get_payoff(i, j) * strategy2[j] for j in range(3)) for i in range(3)]
+    v2 = [-sum(get_payoff(i, j) * strategy1[i] for i in range(3)) for j in range(3)]
+    return (max(v1) - sum(v1[i] * strategy1[i] for i in range(3)) +
+               max(v2) - sum(v2[j] * strategy2[j] for j in range(3)))
+
 def get_action(strategy) -> int:
     # return numpy.random.choice([ROCK, PAPER, SCISSORS], p=strategy)
     x = random.random()
@@ -38,6 +44,7 @@ def train(iterations:int, on_step = None):
     cumm_regret2 = [0, 0, 0]
 
     cumm_strategy1 = [0, 0, 0]
+    cumm_strategy2 = [0, 0, 0]
 
     for T in range(1, iterations):
         strategy1 = get_strategy(cumm_regret1)
@@ -51,44 +58,46 @@ def train(iterations:int, on_step = None):
         regret1 = get_regret(payoff, payoff_p1(action2))
         regret2 = get_regret(payoff, payoff_p2(action1))
 
-        cumm_regret1 += regret1
-        cumm_regret2 += regret2
+        for i in range(3):
+            cumm_regret1[i] += regret1[i]
+            cumm_regret2[i] += regret2[i]
 
-        cumm_strategy1 += strategy1
+            cumm_strategy1[i] += strategy1[i]
+            cumm_strategy2[i] += strategy2[i]
 
-        if on_step: on_step(T, cumm_strategy1[ROCK]/T)
+        if on_step: on_step(T, strategy1, strategy2)
 
-    return [x/iterations for x in cumm_strategy1]
+    return [x/iterations for x in cumm_strategy1], [x/iterations for x in cumm_strategy2]
 
 def plot_convergence_rate(iterations:int):
-    x = numpy.arange(1, iterations)
-    z = numpy.zeros(iterations-1)
+    s1_hist = numpy.zeros((iterations-1, 3))
+    s2_hist = numpy.zeros((iterations-1, 3))
 
-    def on_step(i, strategy1):
-        z[i-1] = strategy1
+    def on_step(i, strategy1, strategy2):
+        s1_hist[i-1] = strategy1
+        s2_hist[i-1] = strategy2
 
     train(iterations, on_step)
 
-    z = numpy.abs(z - 1/3)
+    def nash_conv_at(i, halfwidth = 3):
+        lo = max(0, i//halfwidth - 1)
+        hi = min(iterations-1, i*halfwidth)
+        return nash_conv(s1_hist[lo:hi].mean(axis=0), s2_hist[lo:hi].mean(axis=0))
 
     # fig, ax = plt.subplots()
-    # ax.plot(x, z, label='distance from eq')
-    # ax.plot(x, strategies[:, ROCK] - 1/3, label='Rock')
-    # ax.plot(x, strategies[:, PAPER] - 1/3, label='Paper')
-    # ax.plot(x, strategies[:, SCISSORS] - 1/3, label='Scissors')
-    # ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('probability')
-    # ax.hlines(1/3, xmin=0, xmax=iterations-1, color='black', linestyle='dashed', label='Nash equilibrium')
-    # ax.set_xscale('log')
+    # x = numpy.arange(1, iterations)
+    # ax.plot(x, [nash_conv_at(i) for i in x], label='NashConv')
+    # ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('exploitability')
+    # ax.set_xscale('log'); ax.set_yscale('log')
     # plt.show()
 
     i = 1
     while i < iterations:
-        # print(i, z[i-1])
-        print(f'{i:6d} {z[i-1]:.6f}')
+        print(f'{i:6d} {nash_conv_at(i):.6f}')
         i *= 10
 
 import time
 start = time.perf_counter_ns()
-plot_convergence_rate(10**3)
+plot_convergence_rate(10**6)
 end = time.perf_counter_ns()
 print(f'{(end-start)/1e6:.2f} ms')
