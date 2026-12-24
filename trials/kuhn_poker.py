@@ -1,6 +1,7 @@
 import random
 import numpy
 from collections import defaultdict
+from itertools import permutations, product
 
 JACK = 0
 QUEEN = 1
@@ -34,7 +35,7 @@ def get_result(hand, history, player):
             return multiplier*higher
 
     if history[-2] == CALL and history[-1] == PASS:
-        return 1
+        return 1 if player == len(history)%2 else -1
 
     return 0
 
@@ -72,7 +73,7 @@ def train(iterations):
 
         cfr(history, 0)
 
-    return cumm_strategy
+    return dict(cumm_strategy)
 
 def game(computer, human_no):
     random.shuffle(DECK)
@@ -102,5 +103,35 @@ def game(computer, human_no):
             break
         curr_player ^= 1
 
-strat = train(10**5)
-game(strat, 0)
+def nash_conv(cumm_strategy):
+    deals = tuple(permutations(DECK, 2))
+
+    def dfs(hand, history, player, br_player, policy):
+        if (result := get_result(hand, history, player)):
+            return result
+
+        view = (hand[player], *history)
+        if player == br_player:
+            return -dfs(hand, (*history, policy[view]), player^1, br_player, policy)
+
+        strategy = get_player_strategy(cumm_strategy.get(view, [0, 0]))
+        return -sum(
+            probability * dfs(hand, (*history, action), player^1, br_player, policy)
+            for action, probability in zip((PASS, CALL), strategy)
+        )
+
+    def best_response(br_player, histories):
+        views = [(card, *history) for card in DECK for history in histories]
+        sign = 1 if br_player == 0 else -1
+        best = float('-inf')
+        for actions in product((PASS, CALL), repeat=len(views)):
+            policy = dict(zip(views, actions))
+            value = sign * sum(dfs(hand, (), 0, br_player, policy) for hand in deals)
+            best = max(best, value)
+        return best / len(deals)
+
+    return best_response(0, ((), (PASS, CALL))) + best_response(1, ((PASS,), (CALL,)))
+
+strat = train(10**4)
+print(nash_conv(strat))
+# game(strat, 0)

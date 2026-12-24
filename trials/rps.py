@@ -96,8 +96,9 @@ def plot_convergence_rate(iterations:int):
         print(f'{i:6d} {nash_conv_at(i):.6f}')
         i *= 10
 
-import time
-start = time.perf_counter_ns()
-plot_convergence_rate(10**6)
-end = time.perf_counter_ns()
-print(f'{(end-start)/1e6:.2f} ms')
+if __name__ == '__main__':
+    import time
+    start = time.perf_counter_ns()
+    plot_convergence_rate(10**6)
+    end = time.perf_counter_ns()
+    print(f'{(end-start)/1e6:.2f} ms')
