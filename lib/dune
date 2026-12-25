@@ -1,4 +1,4 @@
 (library
  (name Liar_Dice)
- (libraries core)
+ (libraries core core_unix)
  (preprocess (pps ppx_jane)))

@@ -2,14 +2,15 @@ open! Core
 
 type t = { players : Player.t list; rnd : Random.State.t }
 
-let create ?(seed = 42) ~no_of_players ~initial_balance () =
+let create ?(seed = 42) ~no_of_players ~initial_balance ~player_paths () =
   let rnd = Random.State.make [| seed |] in
   let players =
-    List.init no_of_players ~f:(fun i ->
-        Player.create ~player_id:i
+    List.mapi player_paths ~f:(fun idx path ->
+        Player.create ~player_id:idx
           ~hand:(Hand.create rnd initial_balance)
           ~status:Player_status.Active
-          ~desc:(Printf.sprintf "Player %d" (i + 1))
+          ~desc:(Printf.sprintf "Player %d" (idx + 1))
+          ~exec_path:path
           ())
   in
   { players; rnd }
@@ -48,7 +49,7 @@ let run_round players_cycle =
   let bids_seen =
     [
       ( Player.player_id starting_bidder,
-        Rules.validate_move (Player.get_bid starting_bidder) ~last_bid:None );
+        Rules.validate_move (Player.get_bid starting_bidder ~bids_seen:[]) ~last_bid:None );
     ]
   in
 
@@ -58,7 +59,7 @@ let run_round players_cycle =
     in
     let move =
       Rules.validate_move
-        (Player.get_bid current_player)
+        (Player.get_bid current_player ~bids_seen)
         ~last_bid:(get_last_bid bids_seen)
     in
     let bids_seen = (Player.player_id current_player, move) :: bids_seen in
@@ -90,7 +91,9 @@ let check_winner game =
 
 let rec run game =
   match check_winner game with
-  | Some w -> w
+  | Some w ->
+      List.iter game.players ~f:Player.shutdown;
+      w
   | None ->
       let game = start_round game |> run_round |> finalize_round game in
       run game

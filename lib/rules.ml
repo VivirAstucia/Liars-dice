@@ -41,7 +41,8 @@ let apply_results players ~winner_id ~loser_id =
       if Int.equal (Player.player_id p) loser_id then (
         let hand = Hand.remove_die (Player.hand p) in
         Player.set_hand p hand;
-        if Hand.size hand = 0 then Player.set_status p Player_status.Eliminated
-          (* else if Int.equal (Player.player_id p) winner_id then *)
-          (*   let hand = Hand.add_die Die.One (Player.hand p) in *)
-          (*   Player.set_hand p hand *)))
+        Player.tell_result p (-1);
+        if Hand.size hand = 0 then Player.set_status p Player_status.Eliminated)
+          else if Int.equal (Player.player_id p) winner_id then Player.tell_result p 1
+          else Player.tell_result p 0);
+

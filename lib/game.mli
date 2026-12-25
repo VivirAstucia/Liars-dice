@@ -2,7 +2,7 @@ open! Core
 
 type t
 
-val create : ?seed:int -> no_of_players:int -> initial_balance:int -> unit -> t
+val create : ?seed:int -> no_of_players:int -> initial_balance:int -> player_paths:string list -> unit -> t
 val new_random_state : seed:int -> t -> t
 val active_players : t -> Player.t list
 
