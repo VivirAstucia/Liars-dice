@@ -81,7 +81,7 @@ let finalize_round game round_bids =
   let winner_id, loser_id =
     Rules.evaluate_round ~last_bid ~caller_id ~last_bidder_id ~pool:(pool game)
   in
-  printf "winner = %d, loser = %d\n\n" winner_id loser_id;
+  (* printf "winner = %d, loser = %d\n\n" winner_id loser_id; *)
   Rules.apply_results game.players ~winner_id ~loser_id;
   game
 

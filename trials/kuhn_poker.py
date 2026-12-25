@@ -82,7 +82,6 @@ def train(iterations, on_step = None):
 def game(computer, human_no):
     random.shuffle(DECK)
     hand = DECK[:2]
-
     history = ()
     curr_player = 0
 
@@ -136,6 +135,22 @@ def nash_conv(cumm_strategy):
 
     return best_response(0, ((), (PASS, CALL))) + best_response(1, ((PASS,), (CALL,)))
 
+def game_value(cumm_strategy):
+    deals = tuple(permutations(DECK, 2))
+
+    def dfs(hand, history, player, policy):
+        if (result := get_result(hand, history, player)):
+            return result
+
+        view = (hand[player], *history)
+        strategy = get_player_strategy(cumm_strategy.get(view, [0, 0]))
+        return -sum(
+            probability * dfs(hand, (*history, action), player^1, policy)
+            for action, probability in zip((PASS, CALL), strategy)
+        )
+
+    return sum(dfs(hand, (), 0, cumm_strategy) for hand in deals) / len(deals)
+
 def plot_convergence_rate(iterations):
     x = numpy.arange(0, iterations)
     y = numpy.zeros(iterations)
@@ -149,10 +164,11 @@ def plot_convergence_rate(iterations):
     ax.plot(x, y, label='NashConv')
     ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('exploitability')
     ax.set_xscale('log'); ax.set_yscale('log')
-    plt.show()
-    plt.savefig('trials/kuhn_poker_convergence.png')
+    # plt.show()
+    # plt.savefig('trials/kuhn_poker_convergence.png')
 
 
-# strat = train(10**4)
+strat = train(10**4)
+print(game_value(strat))
 # print(nash_conv(strat))
-plot_convergence_rate(10**6)
+# plot_convergence_rate(10**6)
