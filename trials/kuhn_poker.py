@@ -2,6 +2,7 @@ import random
 import numpy
 from collections import defaultdict
 from itertools import permutations, product
+from matplotlib import pyplot as plt
 
 JACK = 0
 QUEEN = 1
@@ -39,9 +40,9 @@ def get_result(hand, history, player):
 
     return 0
 
-def train(iterations):
-    cumm_regret = defaultdict(lambda: [0.0, 0.0])
-    cumm_strategy = defaultdict(lambda: [0.0, 0.0])
+def train(iterations, on_step = None):
+    cumm_regret = defaultdict(lambda: [0, 0])
+    cumm_strategy = defaultdict(lambda: [0, 0])
 
     for t in range(iterations):
         random.shuffle(DECK)
@@ -72,6 +73,9 @@ def train(iterations):
             return strategy_payoff
 
         cfr(history, 0)
+        if on_step is not None: on_step(t, cumm_strategy)
+        if t%1000 == 0: print(t)
+        # print(t)
 
     return dict(cumm_strategy)
 
@@ -132,6 +136,23 @@ def nash_conv(cumm_strategy):
 
     return best_response(0, ((), (PASS, CALL))) + best_response(1, ((PASS,), (CALL,)))
 
-strat = train(10**4)
-print(nash_conv(strat))
-# game(strat, 0)
+def plot_convergence_rate(iterations):
+    x = numpy.arange(0, iterations)
+    y = numpy.zeros(iterations)
+
+    def on_step(i, cumm_strategy):
+        if True:
+            y[i] = nash_conv(cumm_strategy)
+
+    fig, ax = plt.subplots()
+    train(iterations, on_step)
+    ax.plot(x, y, label='NashConv')
+    ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('exploitability')
+    ax.set_xscale('log'); ax.set_yscale('log')
+    plt.show()
+    plt.savefig('trials/kuhn_poker_convergence.png')
+
+
+# strat = train(10**4)
+# print(nash_conv(strat))
+plot_convergence_rate(10**6)
