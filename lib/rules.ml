@@ -39,10 +39,10 @@ let evaluate_round ~(last_bid : Bid.t) ~caller_id ~last_bidder_id ~pool =
 let apply_results players ~winner_id ~loser_id =
   List.iter players ~f:(fun p ->
       if Int.equal (Player.player_id p) loser_id then (
-        let hand = Hand.remove_die (Player.hand p) in
-        Player.set_hand p hand;
         Player.tell_result p (-1);
-        if Hand.size hand = 0 then Player.set_status p Player_status.Eliminated)
+        let hand = Hand.remove_die (Player.hand p) in
+        if Hand.size hand = 0 then Player.set_status p Player_status.Eliminated;
+        Player.set_hand p hand)
           else if Int.equal (Player.player_id p) winner_id then Player.tell_result p 1
           else Player.tell_result p 0);
 
