@@ -4,8 +4,9 @@ open Liar_Dice
 let run ~seed ~no_of_players ~initial_balance ~player_paths () =
   if List.length player_paths <> no_of_players then
     failwith "Enter location of all player executables";
+  let seed = Option.value seed ~default:(Random.int Int.max_value) in
   let game =
-    Game.create ?seed ~no_of_players ~initial_balance ~player_paths ()
+    Game.create ~seed ~no_of_players ~initial_balance ~player_paths ()
   in
   let winner = Game.run game in
   printf "%s wins!\n%!" (Player.desc winner)
@@ -13,7 +14,7 @@ let run ~seed ~no_of_players ~initial_balance ~player_paths () =
 let command =
   Command.basic ~summary:"Liar's Dice Game Engine"
     (let%map_open.Command seed =
-       flag "-seed" (optional int) ~doc:"Seed (default = 42)"
+       flag "-seed" (optional int) ~doc:"Seed (random if not passed)"
      and no_of_players =
        flag "-player-cnt"
          (optional_with_default 2 int)

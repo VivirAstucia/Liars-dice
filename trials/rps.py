@@ -5,7 +5,6 @@ import matplotlib.pyplot as plt
 ROCK = 0
 PAPER = 1
 SCISSORS = 2
-
 payoff_matrix = [
         [0, -1, 1],
         [1, 0, -1],
@@ -82,19 +81,22 @@ def plot_convergence_rate(iterations:int):
     def nash_conv_at(i, halfwidth = 3):
         lo = max(0, i//halfwidth - 1)
         hi = min(iterations-1, i*halfwidth)
+        if i%10: print(i)
         return nash_conv(s1_hist[lo:hi].mean(axis=0), s2_hist[lo:hi].mean(axis=0))
 
-    # fig, ax = plt.subplots()
-    # x = numpy.arange(1, iterations)
-    # ax.plot(x, [nash_conv_at(i) for i in x], label='NashConv')
-    # ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('exploitability')
-    # ax.set_xscale('log'); ax.set_yscale('log')
-    # plt.show()
+    fig, ax = plt.subplots()
+    x = numpy.unique(numpy.geomspace(1, iterations - 1, num=10000).astype(int))
+    ax.plot(x, [nash_conv_at(i) for i in x], label='NashConv')
+    ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('exploitability')
+    ax.set_xscale('log'); ax.set_yscale('log')
+    plt.savefig('trials/rps_nash_conv.png')
+    plt.show()
 
     i = 1
     while i < iterations:
         print(f'{i:6d} {nash_conv_at(i):.6f}')
         i *= 10
+    print(iteration, nash_conv_at(iterations-1))
 
 if __name__ == '__main__':
     import time

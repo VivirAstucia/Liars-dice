@@ -1,5 +1,5 @@
 import random
-import numpy
+from time import perf_counter_ns
 from collections import defaultdict
 from itertools import permutations, product
 from matplotlib import pyplot as plt
@@ -40,42 +40,79 @@ def get_result(hand, history, player):
 
     return 0
 
-def train(iterations, on_step = None):
-    cumm_regret = defaultdict(lambda: [0, 0])
+def cfr(hand, history, player, cumm_regret, cumm_strategy, pi=(1, 1)):
+    if (result := get_result(hand, history, player)):
+        return result
+
+    view = (hand[player], *history)
+    regret_row = cumm_regret[view]
+    strategy_row = cumm_strategy[view]
+    player_strategy = get_player_strategy(regret_row)
+
+    action_payoffs = []
+    for i, (action, p) in enumerate(zip((PASS, CALL), player_strategy)):
+        strategy_row[i] += pi[player]*p
+        reach = pi[player]*p
+        new_pi = (pi[0], reach) if player else (reach, pi[1])
+        action_payoffs.append(-cfr(hand, (*history, action), player^1, cumm_regret, cumm_strategy, new_pi))
+
+    payoff = sum(x*y for x, y in zip(player_strategy, action_payoffs))
+    for i, action_payoff in enumerate(action_payoffs):
+        regret_row[i] += pi[player^1]*(action_payoff - payoff)
+    return payoff
+
+
+def cfr2(hand, history, player, traverser, cumm_regret, cumm_strategy, regret_delta, t, pi=(1, 1)):
+    if (result := get_result(hand, history, player)):
+        return result
+
+    view = (hand[player], *history)
+    player_strategy = get_player_strategy(cumm_regret[view])
+
+    action_payoffs = []
+    for i, (action, p) in enumerate(zip((PASS, CALL), player_strategy)):
+        if player == traverser:
+            cumm_strategy[view][i] += t*pi[player]*p
+        reach = pi[player]*p
+        new_pi = (pi[0], reach) if player else (reach, pi[1])
+        action_payoffs.append(-cfr2(hand, (*history, action), player^1, traverser,
+                                    cumm_regret, cumm_strategy, regret_delta, t, new_pi))
+
+    payoff = sum(x*y for x, y in zip(player_strategy, action_payoffs))
+    if player == traverser:
+        for i, action_payoff in enumerate(action_payoffs):
+            regret_delta[view][i] += pi[player^1]*(action_payoff - payoff)
+    return payoff
+
+
+def train(iterations=None, on_step = None, use_cfr2=False, seconds=None):
+    if iterations is None and seconds is None:
+        raise ValueError('training needs an iteration or time limit')
+    cumm_regret: defaultdict[tuple, list[float]] = defaultdict(lambda: [0, 0])
     cumm_strategy = defaultdict(lambda: [0, 0])
+    deals = tuple(permutations(DECK, 2))
+    deadline = perf_counter_ns() + int(seconds*10**9) if seconds is not None else None
+    t = 0
 
-    for t in range(iterations):
-        random.shuffle(DECK)
-        hand = DECK[:2]
-        history = ()
-
-        def cfr(history, player, pi=[1,1]):
-            view = (hand[player], *history)
-            if (result := get_result(hand, history, player)):
-                return result
-
-            player_strategy = get_player_strategy(cumm_regret[view])
-            for action in [PASS, CALL]:
-                cumm_strategy[view][action-3] += pi[player]*player_strategy[action-3]
-            player_action = get_player_action(player_strategy)
-
-            action_payoffs = [0, 0]
-            for action in [PASS, CALL]:
-                new_history = (*history, action)
-                new_pi = pi.copy(); new_pi[player] *= player_strategy[action-3]
-                action_payoffs[action-3] = -cfr(new_history, player^1, new_pi)
-
-            strategy_payoff = sum(x*y for x, y in zip(player_strategy, action_payoffs))
-            for action in [PASS, CALL]:
-                new_history = (*history, action)
-                cumm_regret[view][action-3] += pi[player^1]*(action_payoffs[action-3] - strategy_payoff)
-
-            return strategy_payoff
-
-        cfr(history, 0)
-        if on_step is not None: on_step(t, cumm_strategy)
-        if t%1000 == 0: print(t)
-        # print(t)
+    while iterations is None or t < iterations:
+        if deadline is not None and perf_counter_ns() >= deadline: break
+        if use_cfr2:
+            regret_delta = defaultdict(lambda: [0, 0])
+            for hand in deals:
+                cfr2(hand, (), 0, t%2, cumm_regret, cumm_strategy, regret_delta, t+1)
+            for view, delta in regret_delta.items():
+                for i, regret in enumerate(delta):
+                    cumm_regret[view][i] = max(0, cumm_regret[view][i] + regret/len(deals))
+        else:
+            cfr(random.choice(deals), (), 0, cumm_regret, cumm_strategy)
+        if on_step is not None:
+            if deadline is None:
+                on_step(t, cumm_strategy)
+            else:
+                start = perf_counter_ns()
+                on_step(t, cumm_strategy)
+                deadline += perf_counter_ns() - start
+        t += 1
 
     return dict(cumm_strategy)
 
@@ -151,24 +188,30 @@ def game_value(cumm_strategy):
 
     return sum(dfs(hand, (), 0, cumm_strategy) for hand in deals) / len(deals)
 
-def plot_convergence_rate(iterations):
-    x = numpy.arange(0, iterations)
-    y = numpy.zeros(iterations)
+def plot_convergence_rate(seconds=60):
+    _, ax = plt.subplots()
+    for use_cfr2, label in ((False, 'CFR'), (True, 'CFR+')):
+        x, y = [], []
+        iteration, next_sample = 0, 1
 
-    def on_step(i, cumm_strategy):
-        if True:
-            y[i] = nash_conv(cumm_strategy)
+        def on_step(i, cumm_strategy):
+            nonlocal iteration, next_sample
+            iteration = i+1
+            if iteration == next_sample:
+                x.append(iteration)
+                y.append(nash_conv(cumm_strategy)/2)
+                next_sample = iteration+1 if iteration < 100 else max(iteration+1, int(iteration*1.02))
 
-    fig, ax = plt.subplots()
-    train(iterations, on_step)
-    ax.plot(x, y, label='NashConv')
+        cumm_strategy = train(on_step=on_step, use_cfr2=use_cfr2, seconds=seconds)
+        if iteration and iteration != x[-1]:
+            x.append(iteration)
+            y.append(nash_conv(cumm_strategy)/2)
+        ax.plot(x, y, label=label)
     ax.legend(); ax.set_xlabel('iterations'); ax.set_ylabel('exploitability')
     ax.set_xscale('log'); ax.set_yscale('log')
-    # plt.show()
-    # plt.savefig('trials/kuhn_poker_convergence.png')
+    plt.savefig('trials/kuhn_poker_nash_conv.png')
+    plt.show()
 
 
-strat = train(10**4)
-print(game_value(strat))
-# print(nash_conv(strat))
-# plot_convergence_rate(10**6)
+if __name__ == '__main__':
+    plot_convergence_rate()

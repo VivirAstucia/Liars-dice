@@ -13,7 +13,6 @@ def outranks(pv, nxt):
     if pf == 1 and f != 1: return pq * 2 < q
     if pf != 1 and f == 1: return pq < q * 2
     return q > pq or (q == pq and f > pf)
-
 def legal_bids(last, quantity=None):
     quantity = quantity or max_quantity
 
@@ -64,34 +63,32 @@ def get_action_idx(strategy):
         if (acc := acc+p) > x: return i
     return len(strategy) - 1
 
-def cfr(pool, history, traverser, cumm_regret, cumm_strategy):
-    mover = len(history)%2
-    last = history[-1] if history else None
-    actions = cached_moves(last, max_quantity)
-    view = (pool[mover], *history)
+def cfr(pool, traverser, cumm_regret, cumm_strategy, regret_delta, weight):
+    def traverse(pool, history, own_reach, opponent_reach):
+        mover = len(history)%2
+        last = history[-1] if history else None
+        actions = cached_moves(last, max_quantity)
+        view = (pool[mover], *history)
+        strategy = get_strategy(get_row(cumm_regret, view, len(actions)), actions)
 
-    regret_row = get_row(cumm_regret, view, len(actions))
-    strategy = get_strategy(regret_row, actions)
+        action_payoffs = []
+        for action, p in zip(actions, strategy):
+            if action == CALL:
+                action_payoffs.append(1 if caller_wins(pool, last) else -1)
+            else:
+                action_payoffs.append(-traverse(pool, (*history, action), opponent_reach, own_reach*p))
+        payoff = sum(x * y for x, y in zip(strategy, action_payoffs))
+        if mover == traverser:
+            strategy_row = get_row(cumm_strategy, view, len(actions))
+            delta_row = get_row(regret_delta, view, len(actions))
+            for i, (p, action_payoff) in enumerate(zip(strategy, action_payoffs)):
+                strategy_row[i] += weight * own_reach * p
+                delta_row[i] += opponent_reach * (action_payoff - payoff)
+        return payoff
 
-    if mover != traverser:
-        strategy_row = get_row(cumm_strategy, view, len(actions))
-        for i, p in enumerate(strategy): strategy_row[i] += p
-        i = get_action_idx(strategy)
-        if actions[i] == CALL:
-            return 1 if caller_wins(pool, last) else -1
-        return -cfr(pool, (*history, actions[i]), traverser, cumm_regret, cumm_strategy)
+    return traverse(pool, (), 1, 1)
 
-    action_payoffs = []
-    for action in actions:
-        if action == CALL:
-            action_payoffs.append(1 if caller_wins(pool, last) else -1)
-        else:
-            action_payoffs.append(-cfr(pool, (*history, action), traverser, cumm_regret, cumm_strategy))
-    payoff = sum(x * y for x, y in zip(strategy, action_payoffs))
-    for i, action_payoff in enumerate(action_payoffs): regret_row[i] += action_payoff - payoff
-    return payoff
-
-def cfr2(pool, history, _, cumm_regret, cumm_strategy, reach=(1,1)):
+def cfr2(pool, history, regret_delta, cumm_regret, cumm_strategy, reach=(1,1)):
     mover = len(history)%2
     last = history[-1] if history else None
     actions = cached_moves(last, max_quantity)
@@ -111,27 +108,47 @@ def cfr2(pool, history, _, cumm_regret, cumm_strategy, reach=(1,1)):
         else:
             action_reach = own_reach * p
             next_reach = (opponent_reach, action_reach) if mover else (action_reach, opponent_reach)
-            action_payoffs.append(-cfr2(pool, (*history, action), _, cumm_regret, cumm_strategy, next_reach))
+            action_payoffs.append(-cfr2(pool, (*history, action), regret_delta, cumm_regret, cumm_strategy, next_reach))
     payoff = sum(x * y for x, y in zip(strategy, action_payoffs))
+    delta_row = get_row(regret_delta, view, len(actions))
     for i, action_payoff in enumerate(action_payoffs):
-        regret_row[i] += opponent_reach * (action_payoff - payoff)
+        delta_row[i] += opponent_reach*(action_payoff- payoff)
     return payoff
 
 def train(iterations, full = False):
     cumm_regret = defaultdict(list)
     cumm_strategy = defaultdict(list)
 
+    # try:
     for t in range(iterations):
-        pool = [random.randint(1, 6), random.randint(1, 6)]
-        if full:cfr2(pool, (), t%2, cumm_regret, cumm_strategy)
-        else:cfr(pool, (), t%2, cumm_regret, cumm_strategy)
+        regret_delta = defaultdict(list)
+        for face1 in FACES:
+            for face2 in FACES:
+                pool = (face1, face2)
+                if not full:cfr2(pool, (), regret_delta, cumm_regret, cumm_strategy)
+                else: cfr(pool, t%2, cumm_regret, cumm_strategy, regret_delta, t//2+1)
+        for view, delta in regret_delta.items():
+            regret_row = cumm_regret[view]
+            for i, regret in enumerate(delta):
+                updated = regret_row[i] + regret/len(FACES)**2
+                regret_row[i] = max(0, updated) if full else updated
         if t%10**3 == 0: print(t)
+    # except KeyboardInterrupt:
+    #     pass
 
     return dict(cumm_strategy)
 
 def save_weights(cumm_strategy, path):
     with open(path, "w") as f:
         json.dump({json.dumps(view): row for view, row in cumm_strategy.items()}, f)
+
+def load_weights(path):
+    cumm_strategy = defaultdict(list)
+    with open(path) as f:
+        for view, row in json.load(f).items():
+            face, *history = json.loads(view)
+            cumm_strategy[(face, *(tuple(bid) for bid in history))] = row
+    return cumm_strategy
 
 # def evaluate(cumm_strategy, games=10_000):
 #     wins = 0
@@ -167,8 +184,10 @@ def nash_conv(cumm_strategy):
 
         def action_value(action, reach):
             if action == CALL:
-                return sum(weight * (1 if caller_wins((own_die, face), last) == (mover == responder) else -1)
-                           for face, weight in zip(FACES, reach))
+                return sum(weight*
+                           (1 if caller_wins((own_die, face), last) == (mover == responder) else -1)
+                           for face, weight in zip(FACES, reach)
+                           )
             return best_response((*history, action), responder, own_die, reach)
 
         if mover == responder:
@@ -209,6 +228,8 @@ def game(cumm_strategy, human_no):
         history = (*history, action)
 
 if __name__ == "__main__":
-    weights = train(10**3, True)
-    print(f"NashConv: {nash_conv(weights):.6f}")
+    print('start')
+    weights = train(10**6, True)
+    # weights = load_weights("train/weights.json")
+    # print(f"NashConv: {nash_conv(weights):.6f}")
     save_weights(weights, "train/weights.json")
